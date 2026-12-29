@@ -60,10 +60,24 @@ jobs:
           if [ -f ip_type_cache.json ]; then git add ip_type_cache.json; fi
           if git diff --cached --quiet; then
             echo "no change"
-          else
-            git commit -m "chore: update subscription $(date -u +%Y-%m-%dT%H:%MZ)"
-            git push
+            exit 0
           fi
+          git commit -m "chore: update subscription $(date -u +%Y-%m-%dT%H:%MZ)"
+          # 构建期间若有人或其他任务推了新提交，自动 rebase（产物以本次生成的为准）后重试推送
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then
+              echo "pushed on attempt $attempt"
+              exit 0
+            fi
+            echo "push rejected, rebase and retry ($attempt)"
+            git fetch origin main
+            if ! git rebase -X theirs origin/main; then
+              git rebase --abort || true
+            fi
+            sleep 3
+          done
+          echo "push failed after retries" >&2
+          exit 1
 
       - name: Trigger GitHub Pages rebuild
         run: |
