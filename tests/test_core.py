@@ -67,6 +67,17 @@ class CleanProxyTests(unittest.TestCase):
         self.assertIs(p["skip-cert-verify"], False)
         self.assertNotIn("skipCertVerify", p)
 
+    def test_defaults_client_fingerprint_for_reality(self):
+        reality = {"public-key": "k", "short-id": "s"}
+        p = update.clean_proxy(make_proxy("r1", type="vless", **{"reality-opts": reality}))
+        self.assertEqual(p["client-fingerprint"], "chrome")
+
+        p = update.clean_proxy(make_proxy(
+            "r2", type="vless", **{"reality-opts": reality, "client-fingerprint": "firefox"}))
+        self.assertEqual(p["client-fingerprint"], "firefox")
+
+        self.assertNotIn("client-fingerprint", update.clean_proxy(make_proxy("plain")))
+
 
 class DedupTests(unittest.TestCase):
     def test_canon_key_merges_display_defaults(self):
@@ -86,15 +97,15 @@ class DedupTests(unittest.TestCase):
 
 class NamingTests(unittest.TestCase):
     def test_rebuild_name_replaces_prefix_and_limits_length(self):
-        n = rebuild_name("🇺🇸 美国·机房 | old", "JP", "住宅")
-        self.assertTrue(n.startswith("🇯🇵 日本·住宅 | "))
+        n = rebuild_name("\U0001F1FA\U0001F1F8 美国·机房 | old", "JP", "住宅")
+        self.assertTrue(n.startswith("\U0001F1EF\U0001F1F5 日本·住宅 | "))
         self.assertIn("old", n)
         self.assertNotIn("美国", n)
         long_name = rebuild_name("x" * 200, "US", "机房")
         self.assertLessEqual(len(long_name), 64)
 
     def test_detect_country(self):
-        self.assertEqual(cfg_meta.detect_country("🇯🇵 日本 | x"), "JP")
+        self.assertEqual(cfg_meta.detect_country("\U0001F1EF\U0001F1F5 日本 | x"), "JP")
         self.assertEqual(cfg_meta.detect_country("US Node"), "US")
         self.assertEqual(cfg_meta.detect_country("高速德国节点"), "DE")
         self.assertEqual(cfg_meta.detect_country("Tokyo Japan"), "JP")
@@ -144,9 +155,9 @@ class RenderTests(unittest.TestCase):
     def build_entries(self, n_auto=140, n_res=70, n_unverified=3):
         entries = []
         for i in range(n_auto):
-            entries.append((make_proxy(f"🇺🇸 美国·机房 | auto-{i:03d}", f"a{i}.example"), "US", True))
+            entries.append((make_proxy(f"\U0001F1FA\U0001F1F8 美国·机房 | auto-{i:03d}", f"a{i}.example"), "US", True))
         for i in range(n_res):
-            entries.append((make_proxy(f"🇯🇵 日本·住宅 | res-{i:03d}", f"r{i}.example"), "JP", True))
+            entries.append((make_proxy(f"\U0001F1EF\U0001F1F5 日本·住宅 | res-{i:03d}", f"r{i}.example"), "JP", True))
         for i in range(n_unverified):
             entries.append((make_proxy(f"unknown-{i}", f"u{i}.example"), "", False))
         return entries
@@ -192,12 +203,12 @@ class RenderTests(unittest.TestCase):
 
     def test_residential_detection_ignores_rest_of_name(self):
         entries = [
-            (make_proxy("🇺🇸 美国·机房 | 套餐·住宅线路", "a.example"), "US", True),
-            (make_proxy("🇯🇵 日本·住宅 | res", "b.example"), "JP", True),
+            (make_proxy("\U0001F1FA\U0001F1F8 美国·机房 | 套餐·住宅线路", "a.example"), "US", True),
+            (make_proxy("\U0001F1EF\U0001F1F5 日本·住宅 | res", "b.example"), "JP", True),
         ]
         doc = yaml.safe_load(render.build_config(entries, [entries[0][0]["name"]], True))
         res = next(g for g in doc["proxy-groups"] if g["name"] == "住宅宽带")
-        self.assertEqual(res["proxies"], ["🇯🇵 日本·住宅 | res"])
+        self.assertEqual(res["proxies"], ["\U0001F1EF\U0001F1F5 日本·住宅 | res"])
 
 
 class EndToEndMainTests(unittest.TestCase):
