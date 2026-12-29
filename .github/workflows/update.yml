@@ -21,6 +21,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -31,7 +32,15 @@ jobs:
       - name: Install dependencies
         run: pip install pyyaml
 
-      - name: Build clash.yaml
+      - name: Download mihomo kernel (for exit-IP probing)
+        run: |
+          curl -fsSL --retry 3 -o /tmp/mihomo.gz \
+            "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-compatible-v1.19.36.gz"
+          gunzip -c /tmp/mihomo.gz > /tmp/mihomo
+          chmod +x /tmp/mihomo
+          /tmp/mihomo -v
+
+      - name: Build clash.yaml (probe real exit country)
         run: python update.py
 
       - name: Commit if changed
