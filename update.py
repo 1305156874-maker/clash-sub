@@ -50,6 +50,8 @@ def as_port(value) -> int | None:
 
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_CERT_VERIFY_KEY = "skip-cert-verify"
+_KEY_SEPARATORS = re.compile(r"[^a-z0-9]+")
 
 
 def _sanitize(value):
@@ -62,10 +64,27 @@ def _sanitize(value):
     return value
 
 
+def _normalize_cert_verify_key(p: dict) -> None:
+    """把 skipCertVerify / skip_cert_verify 等别名统一为 skip-cert-verify。
+
+    同时存在标准键与别名时以标准键为准；只规范键名，不改写来源里的值。
+    """
+    has_canonical = _CERT_VERIFY_KEY in p
+    for key in list(p):
+        if key == _CERT_VERIFY_KEY:
+            continue
+        if _KEY_SEPARATORS.sub("", str(key).lower()) == "skipcertverify":
+            if not has_canonical:
+                p[_CERT_VERIFY_KEY] = p[key]
+                has_canonical = True
+            p.pop(key)
+
+
 def clean_proxy(raw) -> dict | None:
     if not isinstance(raw, dict):
         return None
     p = _sanitize(dict(raw))
+    _normalize_cert_verify_key(p)
     name = str(p.get("name") or "").strip()
     ptype = str(p.get("type") or "").strip().lower()
     server = str(p.get("server") or "").strip()
