@@ -45,15 +45,16 @@
 | haiwanai | https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml |
 | ermaozi | https://raw.githubusercontent.com/ermaozi01/free_clash_vpn/main/subscribe/clash.yml |
 | FreeHarbor | https://raw.githubusercontent.com/Leechuihui/FreeHarbor/main/clients/clash.yaml |
-| Au1rxx | https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml |
+| Au1rxx | https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/clash-{国家}.yaml（按国家拆分文件，这样能拿到每个节点的国家） |
 
 然后：
 
 1. 只提取 `proxies` 列表，逐一校验 `name / type / server / port`；
 2. 清理控制字符、裁剪超长名称、重名自动加序号、按内容去重；
-3. 生成统一配置：`PROXY`（select）/ `AUTO`（url-test）两个策略组 + 国内直连规则；
-4. 自检生成的 YAML 能被正常解析后才写入 `clash.yaml` / `clash-lite.yaml`；单个来源挂掉会自动跳过，不影响其他来源；
-5. 更新后自动调用 jsDelivr 的 purge 接口刷新 CDN 缓存。
+3. 按国家/地区生成策略组：`PROXY`（select：AUTO + 各国分组 + DIRECT）、`AUTO`（url-test 全部节点），以及 🇭🇰 香港 / 🇹🇼 台湾 / 🇯🇵 日本 / 🇸🇬 新加坡 / 🇺🇸 美国 … 等几十个国家分组（select，组内就是该国节点）+ 国内直连规则；
+4. 国家识别优先级：节点名开头的国旗 emoji → 开头国家代码（如 `US - xx`）→ 中文国名 → 英文国名，识别不出的归入「🌍 其他」；
+5. 自检生成的 YAML 能被正常解析后才写入 `clash.yaml` / `clash-lite.yaml`；单个来源挂掉会自动跳过，不影响其他来源；
+6. 更新后自动调用 jsDelivr 的 purge 接口刷新 CDN 缓存。
 
 ## 手动运行
 
