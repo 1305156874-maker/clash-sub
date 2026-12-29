@@ -22,6 +22,12 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      # AUTO / 住宅宽带每组最多保留的节点数（按探测延迟取 Top N）
+      AUTO_MAX_NODES: "100"
+      RESIDENTIAL_MAX_NODES: "50"
+      # url-test 健康检查间隔（秒）
+      AUTO_TEST_INTERVAL: "300"
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +36,10 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install pyyaml
+        run: pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
 
       - name: Download mihomo kernel (for exit-IP probing)
         run: |
