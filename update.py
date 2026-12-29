@@ -12,8 +12,8 @@ from pathlib import Path
 import yaml
 
 from cfg_meta import (
-    AU1RXX_BASE, AU1RXX_COUNTRIES, COUNTRIES, LITE_EXCLUDED_PREFIX, SOURCES, UA,
-    detect_country, flag_code,
+    AU1RXX_BASE, AU1RXX_COUNTRIES, AUTO_MAX_NODES, LITE_EXCLUDED_PREFIX, SOURCES, UA,
+    detect_country,
 )
 from probe import MAX_AUTO_LATENCY, probe_exits
 from ip_info import classify_exit_ips, rebuild_name
@@ -110,6 +110,25 @@ def canon_key(p: dict) -> str:
     return json.dumps(d, sort_keys=True, ensure_ascii=False, default=str)
 
 
+def _pick_auto_names(entries: list[dict], limit: int) -> list[str]:
+    """按延迟取 Top N；先要求双探测通过且不超时，无候选时逐级回退但始终限量。"""
+    limit = max(1, limit)
+
+    def ordered(items):
+        def key(e):
+            latency = e.get("latency")
+            return (latency if latency is not None else 10**9, e["proxy"]["name"])
+        return sorted(items, key=key)
+
+    eligible = ordered([e for e in entries if e["ok"] and e["auto_eligible"]])
+    if eligible:
+        return [e["proxy"]["name"] for e in eligible[:limit]]
+    verified = ordered([e for e in entries if e["ok"]])
+    if verified:
+        return [e["proxy"]["name"] for e in verified[:limit]]
+    return sorted(e["proxy"]["name"] for e in entries)[:limit]
+
+
 def main() -> int:
     buckets: dict[str, dict] = {}
     names_used: set[str] = set()
@@ -151,11 +170,12 @@ def main() -> int:
                     probe_name = f"{p['name']} #{i}"
                     i += 1
                 names_used.add(probe_name)
+                # 探测副本统一开启 skip-cert-verify，避免自签/过期证书误杀；
+                # 输出仍使用来源原始设置，不把探测用的宽松选项带进正式配置。
                 vp = dict(p)
                 vp["name"] = probe_name
-                # 自签/过期证书统一在探测副本里开启 skip-cert-verify，避免因参数写法差异误杀
                 vp["skip-cert-verify"] = True
-                b["variants"][sk] = (vp, label, p["name"])
+                b["variants"][sk] = (vp, label, p["name"], p)
                 added_variants += 1
         stats.append((label, added_variants))
         print(f"  -> 读入 {len(proxies)}，新增待测变体 {added_variants}，累计唯一物理节点 {len(buckets)}")
@@ -177,8 +197,7 @@ def main() -> int:
     ip_type_map = classify_exit_ips(exit_ips) if exit_ips else {}
 
     verified_entries: list[tuple[dict, str, bool]] = []
-    auto_ids: set[int] = set()
-    lite_keep: list[bool] = []
+    meta_entries: list[dict] = []
     renamed = 0
     typed = 0
     unverified = 0
@@ -187,7 +206,7 @@ def main() -> int:
         # 同一物理节点的多个副本里挑连接最好的：探测成功 > gstatic 204 通 > 延迟低
         best_vp = None
         best_rank = None
-        for vp, _lbl, orig_name in b["variants"].values():
+        for vp, _lbl, orig_name, orig_proxy in b["variants"].values():
             r = probe.get(vp["name"]) if probing else None
             if r and r[1]:
                 ip, cc, ms, g_ok = r
@@ -202,10 +221,10 @@ def main() -> int:
                 ok_flag, cc_out = True, b["forced_cc"] or detect_country(orig_name)
             if best_rank is None or rank > best_rank:
                 best_rank = rank
-                best_vp = (orig_name, ok_flag, cc_out, r, vp)
+                best_vp = (orig_name, ok_flag, cc_out, r, orig_proxy)
 
-        orig_name, ok_flag, cc_out, r, vp = best_vp
-        p = dict(vp)
+        orig_name, ok_flag, cc_out, r, orig_proxy = best_vp
+        p = dict(orig_proxy)
         p["name"] = orig_name
         it = ip_type_map.get(r[0], "") if (r and r[1]) else ""
         orig_label_cc = b["forced_cc"] or detect_country(orig_name)
@@ -218,9 +237,20 @@ def main() -> int:
         elif probing:
             unverified += 1
         verified_entries.append((p, cc_out, ok_flag))
-        lite_keep.append(not all(lbl.startswith(LITE_EXCLUDED_PREFIX) for lbl in b["labels"]))
-        if ok_flag and (not probing or (r and r[3] and r[2] <= MAX_AUTO_LATENCY)):
-            auto_ids.add(id(p))
+        if not ok_flag:
+            auto_eligible = False
+        elif probing:
+            auto_eligible = bool(r and r[1] and r[3] and r[2] <= MAX_AUTO_LATENCY)
+        else:
+            auto_eligible = True
+        meta_entries.append({
+            "proxy": p,
+            "ok": ok_flag,
+            "latency": r[2] if (r and r[1]) else None,
+            "gstatic_ok": bool(r and r[1] and r[3]) if probing else True,
+            "auto_eligible": auto_eligible,
+            "lite_keep": not all(lbl.startswith(LITE_EXCLUDED_PREFIX) for lbl in b["labels"]),
+        })
 
     # 改名后可能出现重名，再兜一次唯一化
     seen_names: set[str] = set()
@@ -234,15 +264,30 @@ def main() -> int:
         p["name"] = n
         seen_names.add(n)
 
-    auto_names_ordered = [p["name"] for p, _, ok in verified_entries if id(p) in auto_ids and ok]
+    auto_names_ordered = _pick_auto_names(meta_entries, AUTO_MAX_NODES)
+    eligible_count = sum(1 for e in meta_entries if e["ok"] and e["auto_eligible"])
+
+    latency_by_id = {id(e["proxy"]): e["latency"] for e in meta_entries}
+    gstatic_by_id = {id(e["proxy"]): e["gstatic_ok"] for e in meta_entries}
+    lite_by_id = {id(e["proxy"]): e["lite_keep"] for e in meta_entries}
+
+    def _display_key(entry):
+        p, _cc, ok = entry
+        lat = latency_by_id.get(id(p))
+        return (0 if ok else 1, 0 if gstatic_by_id.get(id(p)) else 1,
+                lat if lat is not None else 10**9, p["name"])
+
+    # 各国分组、住宅宽带组内：先放双探测达标的，再按探测延迟从低到高排列，方便手动选择
+    verified_entries.sort(key=_display_key)
 
     write_config(OUTPUT_DIR / "clash.yaml", verified_entries, auto_names_ordered, probing)
-    lite = [(p, cc, ok) for (p, cc, ok), keep in zip(verified_entries, lite_keep) if keep]
+    lite = [entry for entry in verified_entries if lite_by_id.get(id(entry[0]))]
     write_config(OUTPUT_DIR / "clash-lite.yaml", lite, auto_names_ordered, probing)
 
     print("各来源新增待测变体:", ", ".join(f"{k}={v}" for k, v in stats))
     print(f"去重结果：物理节点 {len(buckets)} 个（合并前待测变体 {len(all_variants)} 个）")
-    print(f"出站实测：已验证 {len(verified_entries) - unverified} 个（带IP类型 {typed} 个，进AUTO {len(auto_names_ordered)} 个），"
+    print(f"AUTO：入选 {len(auto_names_ordered)} 个（上限 {AUTO_MAX_NODES}，双探测达标候选 {eligible_count} 个，按延迟升序）")
+    print(f"出站实测：已验证 {len(verified_entries) - unverified} 个（带IP类型 {typed} 个），"
           f"未验证 {unverified} 个，修正国家分组 {renamed} 个")
     return 0
 
