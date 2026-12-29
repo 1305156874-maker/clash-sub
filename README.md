@@ -50,7 +50,7 @@ FlClash → 配置 → 添加配置 → 链接。任选一个能访问的地址�
 处理流程：
 
 1. 只提取 `proxies` 列表，逐一校验 `name / type / server / port`，清理控制字符、裁剪超长名称、重名加序号，并按内容去重（合并同一物理节点的不同写法）。
-2. **真实出站探测**：用 mihomo 内核给每个节点开一个本地临时端口，并发访问 Cloudflare `/cdn-cgi/trace`（失败时退回 ip-api.com）获取实际出口 IP 与国家，再测一次 `https://www.gstatic.com/generate_204` 并记录耗时。探测副本会临时开启 `skip-cert-verify`，但**输出配置保留来源的原始设置，不会强制写入 `skip-cert-verify: true`**。
+2. **真实出站探测**：用 mihomo 内核给每个节点开一个本地临时端口，并发访问 Cloudflare `/cdn-cgi/trace`（失败时退回 ip-api.com）获取实际出口 IP 与国家，再测一次 `https://www.gstatic.com/generate_204` 并记录耗时。探测副本会临时开启 `skip-cert-verify`，但**输出配置保留来源的原始设置，不会强制写入 `skip-cert-verify: true`**；来源中的 `skipCertVerify`、`skip_cert_verify` 等别名统一规范为 `skip-cert-verify`（只改键名，不改值）。
 3. 对去重后的出口 IP 通过 ipwho.is / ip-api.com / api.ipapi.is 交叉识别网络类型：`住宅`、`机房`、`移动`、`商宽`、`其他`；结果缓存到 `ip_type_cache.json`（7 天有效，保留 30 天）。
 4. 按真实出站国家分组并重写节点名，格式为 `🇺🇸 美国·机房 | 原名称`、`🇯🇵 日本·住宅 | 原名称`；未验证节点保留原名放进 `❓ 未验证` 组。
 5. **控制策略组规模**：`AUTO` 只保留同时通过两项探测、耗时不超过 4 秒的节点，并按延迟取前 100 个；`住宅宽带` 只取延迟最低的前 50 个住宅节点；国家/地区组内先排两项探测达标的、再按延迟排序。这样避免复制全量节点导致循环测速压力过大。
