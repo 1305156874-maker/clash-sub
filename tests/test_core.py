@@ -53,6 +53,20 @@ class CleanProxyTests(unittest.TestCase):
         for item in bad:
             self.assertIsNone(update.clean_proxy(item), item)
 
+    def test_normalizes_skip_cert_verify_aliases(self):
+        p = update.clean_proxy(make_proxy("alias", skipCertVerify=True))
+        self.assertIs(p["skip-cert-verify"], True)
+        self.assertNotIn("skipCertVerify", p)
+
+        p = update.clean_proxy(make_proxy("alias2", skip_cert_verify=False))
+        self.assertIs(p["skip-cert-verify"], False)
+        self.assertNotIn("skip_cert_verify", p)
+
+        p = update.clean_proxy(make_proxy(
+            "both", **{"skip-cert-verify": False, "skipCertVerify": True}))
+        self.assertIs(p["skip-cert-verify"], False)
+        self.assertNotIn("skipCertVerify", p)
+
 
 class DedupTests(unittest.TestCase):
     def test_canon_key_merges_display_defaults(self):
