@@ -95,7 +95,7 @@ def clean_proxy(raw) -> dict | None:
     p["type"] = ptype
     p["server"] = server
     p["port"] = port
-    # REALITY 依赖 uTLS 指纹：上游漏写 client-fingerprint 时补默认 chrome，否则内核加载报错
+    # REALITY 依赖 uTLS 指纹：上游漏写 client-fingerprint 时补默认 chrome（已有指纹的保持不变），否则内核报错
     if p.get("reality-opts") and not p.get("client-fingerprint"):
         p["client-fingerprint"] = "chrome"
     return {k: v for k, v in p.items() if v is not None and v != ""}
