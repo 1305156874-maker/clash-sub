@@ -84,7 +84,8 @@ def classify_exit_ips(ips: set[str]) -> dict[str, str]:
                 if label:
                     mapping[ip] = label
                     cache[ip] = {"type": label, "org": org, "ts": int(now), "v": CACHE_VER}
-                elif isinstance(cache.get(ip), dict) and cache[ip].get("type"):
+                elif isinstance(cache.get(ip), dict) and cache[ip].get("type") in ("机房", "移动"):
+                    # 重查失败时只保留高置信标签；旧「住宅」未复核前不再沿用，下轮自动重试
                     mapping[ip] = cache[ip]["type"]
 
     fresh_cache = {
