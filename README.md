@@ -4,12 +4,33 @@
 
 ## 订阅地址（FlClash → 配置 → 添加配置 → 链接）
 
-- 完整版（含全部来源，约 2000 节点）
-  `https://raw.githubusercontent.com/1305156874-maker/clash-sub/main/clash.yaml`
-- 精简版（不含超大节点池来源，约 400 节点，手机加载更快）
-  `https://raw.githubusercontent.com/1305156874-maker/clash-sub/main/clash-lite.yaml`
+任选一个能连上的地址即可，内容完全一样：
+
+**1. GitHub Pages（推荐；需先在仓库 Settings → Pages 启用一次）**
+- 完整版：`https://1305156874-maker.github.io/clash-sub/clash.yaml`
+- 精简版：`https://1305156874-maker.github.io/clash-sub/clash-lite.yaml`
+
+**2. jsDelivr CDN（国内一般可访问，每次更新后自动刷新缓存）**
+- 完整版：`https://cdn.jsdelivr.net/gh/1305156874-maker/clash-sub@main/clash.yaml`
+- 精简版：`https://cdn.jsdelivr.net/gh/1305156874-maker/clash-sub@main/clash-lite.yaml`
+
+**3. gh-proxy 镜像**
+- 完整版：`https://gh-proxy.com/https://raw.githubusercontent.com/1305156874-maker/clash-sub/main/clash.yaml`
+- 精简版：`https://gh-proxy.com/https://raw.githubusercontent.com/1305156874-maker/clash-sub/main/clash-lite.yaml`
+
+**4. GitHub Raw（直连，国内可能超时）**
+- 完整版：`https://raw.githubusercontent.com/1305156874-maker/clash-sub/main/clash.yaml`
+- 精简版：`https://raw.githubusercontent.com/1305156874-maker/clash-sub/main/clash-lite.yaml`
 
 在 FlClash 里编辑该配置，打开「自动更新」，间隔按需设为 60～360 分钟即可持续刷新。
+
+## 启用 GitHub Pages（只需做一次）
+
+仓库页面 → **Settings** → **Pages** → **Build and deployment**：
+- Source 选 **Deploy from a branch**
+- Branch 选 **main**，目录选 **/ (root)** → **Save**
+
+等 1～2 分钟，上面的 `github.io` 地址即可使用。
 
 ## 它做了什么
 
@@ -31,7 +52,8 @@
 1. 只提取 `proxies` 列表，逐一校验 `name / type / server / port`；
 2. 清理控制字符、裁剪超长名称、重名自动加序号、按内容去重；
 3. 生成统一配置：`PROXY`（select）/ `AUTO`（url-test）两个策略组 + 国内直连规则；
-4. 自检生成的 YAML 能被正常解析后才写入 `clash.yaml` / `clash-lite.yaml`；单个来源挂掉会自动跳过，不影响其他来源。
+4. 自检生成的 YAML 能被正常解析后才写入 `clash.yaml` / `clash-lite.yaml`；单个来源挂掉会自动跳过，不影响其他来源；
+5. 更新后自动调用 jsDelivr 的 purge 接口刷新 CDN 缓存。
 
 ## 手动运行
 
