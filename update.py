@@ -86,9 +86,33 @@ def source_entries():
     return entries
 
 
+def strict_key(p: dict) -> str:
+    return json.dumps({k: v for k, v in p.items() if k != "name"}, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def canon_key(p: dict) -> str:
+    """归一化同一物理节点的书写差异（证书跳过、SNI 别名、默认值差异），用于合并重复节点。"""
+    d = {k: v for k, v in p.items() if k != "name"}
+    # sni 与 servername 统一为一个键
+    sni = d.get("sni") or d.get("servername")
+    d.pop("sni", None)
+    d.pop("servername", None)
+    if sni:
+        d["sni"] = str(sni).lower()
+    # 这些字段属于显示/默认参数差异，不改变服务器与账号身份
+    for k in ("skip-cert-verify", "udp", "xudp", "packet-encoding", "client-fingerprint",
+              "alterId", "auth_str", "up", "down", "tfo"):
+        d.pop(k, None)
+    if d.get("auth-str") and not d.get("password") and d.get("type") == "hysteria2":
+        d["password"] = d.pop("auth-str")
+    if d.get("network") == "tcp":
+        d.pop("network", None)  # 默认传输即 tcp
+    return json.dumps(d, sort_keys=True, ensure_ascii=False, default=str)
+
+
 def main() -> int:
-    seen: dict[str, tuple[dict, str, str]] = {}
-    names: set[str] = set()
+    buckets: dict[str, dict] = {}
+    names_used: set[str] = set()
     stats: list[tuple[str, int]] = []
 
     for label, url, forced_cc in source_entries():
@@ -109,73 +133,93 @@ def main() -> int:
             stats.append((label, 0))
             continue
 
-        added = 0
+        added_variants = 0
         for item in proxies:
             p = clean_proxy(item)
             if not p:
                 continue
-            cc = forced_cc or detect_country(p["name"])
-            if forced_cc and cc in COUNTRIES and not flag_code(p["name"]):
-                flag, cn = COUNTRIES[cc]
-                p["name"] = f"{flag} {cn} | {p['name']}"[:64]
-            key_src = {k: v for k, v in p.items() if k != "name"}
-            key = json.dumps(key_src, sort_keys=True, ensure_ascii=False, default=str)
-            if key in seen:
-                continue
-            base = p["name"]
-            name = base
-            i = 2
-            while name in names:
-                name = f"{base} {i}"
-                i += 1
-            p["name"] = name
-            names.add(name)
-            seen[key] = (p, label, cc)
-            added += 1
-        stats.append((label, added))
-        print(f"  -> 读入 {len(proxies)}，新增 {added}，累计 {len(seen)}")
+            sk = strict_key(p)
+            ck = canon_key(p)
+            b = buckets.setdefault(ck, {"variants": {}, "labels": set(), "forced_cc": forced_cc})
+            if label not in b["labels"]:
+                b["labels"].add(label)
+            if sk not in b["variants"]:
+                # 给每个严格变体分配唯一探测用名
+                probe_name = p["name"]
+                i = 2
+                while probe_name in names_used:
+                    probe_name = f"{p['name']} #{i}"
+                    i += 1
+                names_used.add(probe_name)
+                vp = dict(p)
+                vp["name"] = probe_name
+                # 自签/过期证书统一在探测副本里开启 skip-cert-verify，避免因参数写法差异误杀
+                vp["skip-cert-verify"] = True
+                b["variants"][sk] = (vp, label, p["name"])
+                added_variants += 1
+        stats.append((label, added_variants))
+        print(f"  -> 读入 {len(proxies)}，新增待测变体 {added_variants}，累计唯一物理节点 {len(buckets)}")
 
-    entries = [(p, cc) for p, _, cc in seen.values()]
-    if len(entries) < 10:
+    all_variants = [item[0] for b in buckets.values() for item in b["variants"].values()]
+    if len(all_variants) < 10:
         print("可用节点太少，放弃本次输出", file=sys.stderr)
         return 1
 
     # 出站实测：真实出口 IP / 国家 / 延迟
-    probe = probe_exits([p for p, _ in entries])
+    probe = probe_exits(all_variants)
     probing = bool(probe)
 
     exit_ips = set()
     if probing:
-        for p, _ in entries:
-            r = probe.get(p["name"])
+        for r in probe.values():
             if r and r[1] and r[0]:
                 exit_ips.add(r[0])
     ip_type_map = classify_exit_ips(exit_ips) if exit_ips else {}
 
     verified_entries: list[tuple[dict, str, bool]] = []
     auto_ids: set[int] = set()
+    lite_keep: list[bool] = []
     renamed = 0
     typed = 0
     unverified = 0
-    for p, name_cc in entries:
-        r = probe.get(p["name"]) if probing else None
-        if r and r[1]:
-            ip, cc, ms, gstatic_ok = r
-            it = ip_type_map.get(ip, "")
-            if cc != name_cc or cc != detect_country(p["name"]):
+
+    for b in buckets.values():
+        # 同一物理节点的多个副本里挑连接最好的：探测成功 > gstatic 204 通 > 延迟低
+        best_vp = None
+        best_rank = None
+        for vp, _lbl, orig_name in b["variants"].values():
+            r = probe.get(vp["name"]) if probing else None
+            if r and r[1]:
+                ip, cc, ms, g_ok = r
+                rank = (1, 1 if g_ok else 0, -int(ms))
+                ok_flag, cc_out = True, cc
+            elif probing:
+                rank = (0, 0, 0)
+                ok_flag, cc_out = False, ""
+            else:
+                # 未开启探测时的兜底（正常线上一定会探测）
+                rank = (1, 1, 0)
+                ok_flag, cc_out = True, b["forced_cc"] or detect_country(orig_name)
+            if best_rank is None or rank > best_rank:
+                best_rank = rank
+                best_vp = (orig_name, ok_flag, cc_out, r, vp)
+
+        orig_name, ok_flag, cc_out, r, vp = best_vp
+        p = dict(vp)
+        p["name"] = orig_name
+        it = ip_type_map.get(r[0], "") if (r and r[1]) else ""
+        orig_label_cc = b["forced_cc"] or detect_country(orig_name)
+        if ok_flag:
+            if cc_out != orig_label_cc:
                 renamed += 1
             if it:
                 typed += 1
-            p["name"] = rebuild_name(p["name"], cc, it)
-            verified_entries.append((p, cc, True))
-            # 只把既通过 Cloudflare 又通过 gstatic 204、且探测不慢的节点放进 AUTO
-            if gstatic_ok and ms <= MAX_AUTO_LATENCY:
-                auto_ids.add(id(p))
+            p["name"] = rebuild_name(orig_name, cc_out, it)
         elif probing:
-            verified_entries.append((p, "", False))
             unverified += 1
-        else:
-            verified_entries.append((p, name_cc, True))
+        verified_entries.append((p, cc_out, ok_flag))
+        lite_keep.append(not all(lbl.startswith(LITE_EXCLUDED_PREFIX) for lbl in b["labels"]))
+        if ok_flag and (not probing or (r and r[3] and r[2] <= MAX_AUTO_LATENCY)):
             auto_ids.add(id(p))
 
     # 改名后可能出现重名，再兜一次唯一化
@@ -190,14 +234,14 @@ def main() -> int:
         p["name"] = n
         seen_names.add(n)
 
-    auto_names_ordered = [p["name"] for p, _, _ in verified_entries if id(p) in auto_ids]
+    auto_names_ordered = [p["name"] for p, _, ok in verified_entries if id(p) in auto_ids and ok]
 
     write_config(OUTPUT_DIR / "clash.yaml", verified_entries, auto_names_ordered, probing)
-    lite = [(p, cc, ok) for (p, cc, ok), (_, label, _) in zip(verified_entries, seen.values())
-            if not label.startswith(LITE_EXCLUDED_PREFIX)]
+    lite = [(p, cc, ok) for (p, cc, ok), keep in zip(verified_entries, lite_keep) if keep]
     write_config(OUTPUT_DIR / "clash-lite.yaml", lite, auto_names_ordered, probing)
 
-    print("各来源新增:", ", ".join(f"{k}={v}" for k, v in stats))
+    print("各来源新增待测变体:", ", ".join(f"{k}={v}" for k, v in stats))
+    print(f"去重结果：物理节点 {len(buckets)} 个（合并前待测变体 {len(all_variants)} 个）")
     print(f"出站实测：已验证 {len(verified_entries) - unverified} 个（带IP类型 {typed} 个，进AUTO {len(auto_names_ordered)} 个），"
           f"未验证 {unverified} 个，修正国家分组 {renamed} 个")
     return 0
