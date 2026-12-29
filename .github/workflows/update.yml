@@ -28,6 +28,8 @@ jobs:
       RESIDENTIAL_MAX_NODES: "50"
       # url-test 健康检查间隔（秒）
       AUTO_TEST_INTERVAL: "300"
+      # 节点探测并发数（网络 IO 型任务，调大并发可明显缩短整体耗时）
+      PROBE_WORKERS: "192"
     steps:
       - uses: actions/checkout@v4
 

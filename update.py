@@ -2,6 +2,7 @@
 """聚合多个免费订阅 -> 去重清洗 -> 实测出站国家/IP类型 -> 按真实国家分组输出。"""
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import re
 import sys
@@ -36,6 +37,18 @@ def fetch(url: str) -> str | None:
             print(f"  ! 抓取失败(第{attempt + 1}次) {url}: {err}")
             time.sleep(2)
     return None
+
+
+def fetch_all(entries, max_workers: int = 16) -> list[str | None]:
+    """并发抓取全部来源（结果按 entries 原顺序返回），避免 31 个源串行等待。"""
+    if not entries:
+        return []
+    results: list[str | None] = [None] * len(entries)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(max_workers, len(entries))) as pool:
+        futures = {pool.submit(fetch, entry[1]): idx for idx, entry in enumerate(entries)}
+        for fut in concurrent.futures.as_completed(futures):
+            results[futures[fut]] = fut.result()
+    return results
 
 
 def as_port(value) -> int | None:
@@ -155,10 +168,16 @@ def main() -> int:
     buckets: dict[str, dict] = {}
     names_used: set[str] = set()
     stats: list[tuple[str, int]] = []
+    t_start = time.time()
 
-    for label, url, forced_cc in source_entries():
+    entries = source_entries()
+    t_fetch = time.time()
+    texts = fetch_all(entries)
+    fetch_sec = time.time() - t_fetch
+    print(f"抓取 {len(entries)} 个来源耗时 {fetch_sec:.1f}s")
+
+    for (label, url, forced_cc), text in zip(entries, texts):
         print(f"[{label}] {url}")
-        text = fetch(url)
         if not text:
             stats.append((label, 0))
             continue
@@ -311,6 +330,7 @@ def main() -> int:
     print(f"AUTO：入选 {len(auto_names_ordered)} 个（上限 {AUTO_MAX_NODES}，双探测达标候选 {eligible_count} 个，按延迟升序）")
     print(f"出站实测：已验证 {len(verified_entries) - unverified} 个（带IP类型 {typed} 个），"
           f"未验证 {unverified} 个，修正国家分组 {renamed} 个")
+    print(f"耗时统计：抓取 {fetch_sec:.1f}s，总计 {time.time() - t_start:.1f}s")
     return 0
 
 

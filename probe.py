@@ -14,7 +14,7 @@ from pathlib import Path
 
 MIHOMO_BIN = os.environ.get("MIHOMO_BIN", "/tmp/mihomo")
 PROBE_BASE_PORT = int(os.environ.get("PROBE_BASE_PORT", "21000"))
-PROBE_WORKERS = int(os.environ.get("PROBE_WORKERS", "64"))
+PROBE_WORKERS = int(os.environ.get("PROBE_WORKERS", "192"))
 PROBE_TIMEOUT = 6              # 单次探测请求超时（秒）
 MAX_AUTO_LATENCY = 4000        # 进入 AUTO 组的最大探测耗时（毫秒）
 
@@ -28,6 +28,7 @@ def _probe_one(port: int) -> tuple[str | None, str | None, int, bool]:
     ip = loc = None
     elapsed = 0
     t0 = time.time()
+    trace_timed_out = False
     try:
         with opener.open("https://www.cloudflare.com/cdn-cgi/trace", timeout=PROBE_TIMEOUT) as resp:
             body = resp.read().decode("utf-8", "replace")
@@ -36,10 +37,14 @@ def _probe_one(port: int) -> tuple[str | None, str | None, int, bool]:
         cand = (info.get("loc") or "").strip().upper()
         if len(cand) == 2 and cand.isalpha():
             ip, loc = info.get("ip"), cand
-    except Exception:  # noqa: BLE001
-        pass
-    if not loc:
-        try:  # 备选：ip-api.com
+    except Exception as exc:  # noqa: BLE001
+        reason = getattr(exc, "reason", exc)
+        trace_timed_out = (
+            isinstance(reason, (TimeoutError, socket.timeout))
+            or int((time.time() - t0) * 1000) >= int(PROBE_TIMEOUT * 1000 * 0.85)
+        )
+    if not loc and not trace_timed_out:
+        try:  # 备选：ip-api.com（trace 已超时的节点大概率不通，直接跳过省一个超时）
             t0 = time.time()
             with opener.open("http://ip-api.com/json/?fields=status,countryCode,query", timeout=PROBE_TIMEOUT) as resp:
                 data = json.loads(resp.read().decode("utf-8", "replace"))
