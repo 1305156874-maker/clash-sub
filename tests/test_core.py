@@ -80,14 +80,17 @@ class CleanProxyTests(unittest.TestCase):
 
 
 class DedupTests(unittest.TestCase):
-    def test_canon_key_merges_display_defaults(self):
+    def test_canon_key_groups_same_endpoint_and_protocol(self):
         a = {"name": "a", "type": "vmess", "server": "s", "port": 443, "uuid": "u",
-             "skip-cert-verify": False, "udp": True, "sni": "Example.com", "network": "tcp"}
-        b = {"name": "b", "type": "vmess", "server": "s", "port": 443, "uuid": "u",
-             "skip-cert-verify": True, "udp": False, "servername": "example.com"}
+             "skip-cert-verify": False, "udp": True, "sni": "Example.com", "network": "tcp",
+             "cipher": "aes-128-gcm"}
+        b = {"name": "b", "type": "vmess", "server": "S", "port": 443, "uuid": "other",
+             "servername": "example.org", "network": "ws", "cipher": "auto"}
         self.assertEqual(update.canon_key(a), update.canon_key(b))
-        c = dict(a, uuid="other")
-        self.assertNotEqual(update.canon_key(a), update.canon_key(c))
+        # 端口、协议、服务器任一不同都不合并
+        self.assertNotEqual(update.canon_key(a), update.canon_key(dict(a, port=8443)))
+        self.assertNotEqual(update.canon_key(a), update.canon_key(dict(a, type="vless")))
+        self.assertNotEqual(update.canon_key(a), update.canon_key(dict(a, server="t")))
 
     def test_canon_key_normalizes_hysteria2_auth(self):
         a = {"name": "a", "type": "hysteria2", "server": "s", "port": 443, "auth-str": "pw"}

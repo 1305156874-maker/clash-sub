@@ -126,23 +126,16 @@ def strict_key(p: dict) -> str:
 
 
 def canon_key(p: dict) -> str:
-    """归一化同一物理节点的书写差异（证书跳过、SNI 别名、默认值差异），用于合并重复节点。"""
-    d = {k: v for k, v in p.items() if k != "name"}
-    # sni 与 servername 统一为一个键
-    sni = d.get("sni") or d.get("servername")
-    d.pop("sni", None)
-    d.pop("servername", None)
-    if sni:
-        d["sni"] = str(sni).lower()
-    # 这些字段属于显示/默认参数差异，不改变服务器与账号身份
-    for k in ("skip-cert-verify", "udp", "xudp", "packet-encoding", "client-fingerprint",
-              "alterId", "auth_str", "up", "down", "tfo"):
-        d.pop(k, None)
-    if d.get("auth-str") and not d.get("password") and d.get("type") == "hysteria2":
-        d["password"] = d.pop("auth-str")
-    if d.get("network") == "tcp":
-        d.pop("network", None)  # 默认传输即 tcp
-    return json.dumps(d, sort_keys=True, ensure_ascii=False, default=str)
+    """同一个物理节点的身份 = 协议 + 服务器 + 端口。
+
+    上游各源对同一节点常写出多种副本（账号、SNI、TLS 指纹、传输方式 tcp/raw/ws、
+    cipher、alpn 等字段写法不同），统一归到同一个桶里，实测后只保留连接最好的副本。
+    """
+    return json.dumps({
+        "type": str(p.get("type") or "").strip().lower(),
+        "server": str(p.get("server") or "").strip().lower().rstrip("."),
+        "port": p.get("port"),
+    }, sort_keys=True, ensure_ascii=False)
 
 
 def _pick_auto_names(entries: list[dict], limit: int) -> list[str]:
