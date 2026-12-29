@@ -15,7 +15,7 @@ from ip_lookup import _lookup_ip_one
 IP_CACHE_FILE = Path(os.environ.get("IP_CACHE_FILE", str(Path(__file__).resolve().parent / "ip_type_cache.json")))
 IP_CACHE_TTL = 7 * 86400
 IP_CACHE_KEEP = 30 * 86400
-IP_LOOKUP_WORKERS = 20
+IP_LOOKUP_WORKERS = 12
 CACHE_VER = 2
 UNVERIFIED_GROUP = "❓ 未验证"
 IP_TYPES = ("住宅", "机房", "移动", "商宽", "其他")
