@@ -1,6 +1,7 @@
 """基础常量与国家/地区识别工具。"""
 from __future__ import annotations
 
+import os
 import re
 
 from countries_dict import COUNTRY_NAMES
@@ -9,6 +10,20 @@ from sources_meta import (
 )
 
 UA = "Mozilla/5.0 (compatible; clash-sub-mirror/1.0)"
+
+
+def _env_int(name: str, default: int, minimum: int = 1) -> int:
+    """读取整数环境变量；非法值回退默认值，避免一次手滑把配置写坏。"""
+    try:
+        return max(minimum, int(os.environ.get(name, "").strip() or default))
+    except (TypeError, ValueError):
+        return default
+
+
+# AUTO 只保留按探测延迟排序的 Top N；住宅宽带同样限量，避免策略组过大导致循环测速压力
+AUTO_MAX_NODES = _env_int("AUTO_MAX_NODES", 100)
+RESIDENTIAL_MAX_NODES = _env_int("RESIDENTIAL_MAX_NODES", 50)
+AUTO_TEST_INTERVAL = _env_int("AUTO_TEST_INTERVAL", 300, 30)
 
 
 def flag_for_code(cc: str) -> str:

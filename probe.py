@@ -58,7 +58,8 @@ def _probe_one(port: int) -> tuple[str | None, str | None, int, bool]:
     try:
         with opener.open("https://www.gstatic.com/generate_204", timeout=PROBE_TIMEOUT) as resp:
             resp.read()
-        gstatic_ok = resp.status in (200, 204)
+            status = resp.status
+        gstatic_ok = status in (200, 204)
     except Exception:  # noqa: BLE001
         gstatic_ok = False
     return ip, loc, elapsed, gstatic_ok
@@ -123,4 +124,3 @@ def probe_exits(proxies: list[dict]) -> dict[str, tuple[str | None, str | None, 
             except Exception:  # noqa: BLE001
                 proc.kill()
         shutil.rmtree(workdir, ignore_errors=True)
-
