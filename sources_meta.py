@@ -9,7 +9,6 @@ SOURCES = [
     ("haiwanai", "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml"),
     ("ermaozi", "https://raw.githubusercontent.com/ermaozi01/free_clash_vpn/main/subscribe/clash.yml"),
     ("FreeHarbor", "https://raw.githubusercontent.com/Leechuihui/FreeHarbor/main/clients/clash.yaml"),
-    ("jifeng250", "https://raw.githubusercontent.com/jifeng250/free-nodes/main/clash.yaml"),
     ("Agumuzi", "https://raw.githubusercontent.com/Agumuzi/crhopper/main/CR-Hopper.yaml"),
     ("looomix", "https://raw.githubusercontent.com/looomix/Node-Configs/main/configs/clash/config.yaml"),
 ]
