@@ -24,6 +24,8 @@ def _env_int(name: str, default: int, minimum: int = 1) -> int:
 AUTO_MAX_NODES = _env_int("AUTO_MAX_NODES", 100)
 RESIDENTIAL_MAX_NODES = _env_int("RESIDENTIAL_MAX_NODES", 50)
 AUTO_TEST_INTERVAL = _env_int("AUTO_TEST_INTERVAL", 300, 30)
+# 超过该探测耗时的已验证节点直接丢弃，不写入订阅
+MAX_NODE_LATENCY = _env_int("MAX_NODE_LATENCY", 5000)
 
 
 def flag_for_code(cc: str) -> str:

@@ -13,7 +13,8 @@ from pathlib import Path
 import yaml
 
 from cfg_meta import (
-    AU1RXX_BASE, AU1RXX_COUNTRIES, AUTO_MAX_NODES, LITE_EXCLUDED_PREFIX, SOURCES, UA,
+    AU1RXX_BASE, AU1RXX_COUNTRIES, AUTO_MAX_NODES, LITE_EXCLUDED_PREFIX, MAX_NODE_LATENCY,
+    SOURCES, UA,
     detect_country,
 )
 from probe import MAX_AUTO_LATENCY, probe_exits
@@ -235,6 +236,7 @@ def main() -> int:
     renamed = 0
     typed = 0
     unverified = 0
+    filtered_slow = 0
 
     for b in buckets.values():
         # 同一物理节点的多个副本里挑连接最好的：探测成功 > gstatic 204 通 > 延迟低
@@ -258,6 +260,10 @@ def main() -> int:
                 best_vp = (orig_name, ok_flag, cc_out, r, orig_proxy)
 
         orig_name, ok_flag, cc_out, r, orig_proxy = best_vp
+        # 丢弃实测延迟超过阈值的节点（超时/未验证节点没有延迟数据，仍放进未验证组）
+        if probing and ok_flag and r and r[1] and r[2] > MAX_NODE_LATENCY:
+            filtered_slow += 1
+            continue
         p = dict(orig_proxy)
         p["name"] = orig_name
         it = ip_type_map.get(r[0], "") if (r and r[1]) else ""
@@ -322,7 +328,7 @@ def main() -> int:
     print(f"去重结果：物理节点 {len(buckets)} 个（合并前待测变体 {len(all_variants)} 个）")
     print(f"AUTO：入选 {len(auto_names_ordered)} 个（上限 {AUTO_MAX_NODES}，双探测达标候选 {eligible_count} 个，按延迟升序）")
     print(f"出站实测：已验证 {len(verified_entries) - unverified} 个（带IP类型 {typed} 个），"
-          f"未验证 {unverified} 个，修正国家分组 {renamed} 个")
+          f"未验证 {unverified} 个，修正国家分组 {renamed} 个，过滤延迟>{MAX_NODE_LATENCY}ms {filtered_slow} 个")
     print(f"耗时统计：抓取 {fetch_sec:.1f}s，总计 {time.time() - t_start:.1f}s")
     return 0
 
