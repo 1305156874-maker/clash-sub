@@ -1,0 +1,46 @@
+# 美国节点白名单：只保留这些描述的美国已验证节点（每行一个，节点名第一个 " | " 之后的内容）
+HYSTERIA | 016
+4|3.2MB/s
+13|3.2MB/s
+4|2.8MB/s
+3|3.9MB/s|K001-260618
+6|1.7MB/s
+6|2.0MB/s
+10|2.5MB/s
+12|2.9MB/s
+7|1.1MB/s
+15|3.1MB/s
+8|2.2MB/s
+17|3.8MB/s
+18|3.6MB/s|R002-260618
+zhuhai.uk 05
+16|2.7MB/s
+9|2.4MB/s
+14|2.3MB/s
+zhuhai.uk 04
+21|1.6MB/s
+HYSTERIA | 017
+22|1.4MB/s
+HYSTERIA | 004
+19|1.0MB/s
+VLESS | 001
+HYSTERIA | 010
+Vmess-1390
+HYSTERIA | 003
+HYSTERIA | 001
+HYSTERIA | 008
+USA 8
+USA 10
+HYSTERIA | 005
+USA 7
+20|3.0MB/s
+Vmess-1741
+机场推荐:dafei.de 美国 89_IPV4
+HYSTERIA | 015
+机场推荐:dafei.de 美国 15_IPV4
+HYSTERIA | 006
+HYSTERIA | 011
+US_美国_IPV4 (5)
+HYSTERIA | 013
+Vless-1786
+USA 2

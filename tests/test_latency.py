@@ -45,7 +45,8 @@ class LatencyFilterTests(unittest.TestCase):
              mock.patch.object(update, "fetch", return_value=source), \
              mock.patch.object(update, "probe_exits", return_value=results), \
              mock.patch.object(update, "classify_exit_ips", return_value={}), \
-             mock.patch.object(update, "write_config", side_effect=fake_write):
+             mock.patch.object(update, "write_config", side_effect=fake_write), \
+             mock.patch.object(update, "load_us_whitelist", return_value=None):
             rc = update.main()
         self.assertEqual(rc, 0)
         names = [n.rsplit("| ", 1)[-1].strip() for n in captured[0]]

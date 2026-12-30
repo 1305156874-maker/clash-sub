@@ -22,6 +22,23 @@ from ip_info import classify_exit_ips, rebuild_name
 from render import write_config
 
 OUTPUT_DIR = Path(__file__).resolve().parent
+US_WHITELIST_FILE = OUTPUT_DIR / "us_whitelist.txt"
+
+
+def load_us_whitelist() -> set[str] | None:
+    """读取美国节点白名单（节点名中第一个 " | " 之后的描述）。
+
+    文件不存在或为空时不做限制；非空时只保留描述在白名单内的美国已验证节点。
+    """
+    path = US_WHITELIST_FILE
+    if not path.is_file():
+        return None
+    items = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            items.add(line)
+    return items or None
 
 
 def fetch(url: str) -> str | None:
@@ -237,6 +254,8 @@ def main() -> int:
     typed = 0
     unverified = 0
     filtered_slow = 0
+    filtered_us = 0
+    us_whitelist = load_us_whitelist()
 
     for b in buckets.values():
         # 同一物理节点的多个副本里挑连接最好的：探测成功 > gstatic 204 通 > 延迟低
@@ -276,6 +295,11 @@ def main() -> int:
             p["name"] = rebuild_name(orig_name, cc_out, it)
         elif probing:
             unverified += 1
+        if ok_flag and cc_out == "US" and us_whitelist is not None:
+            suffix = p["name"].split(" | ", 1)[1] if " | " in p["name"] else p["name"]
+            if suffix not in us_whitelist:
+                filtered_us += 1
+                continue
         verified_entries.append((p, cc_out, ok_flag))
         if not ok_flag:
             auto_eligible = False
@@ -328,7 +352,8 @@ def main() -> int:
     print(f"去重结果：物理节点 {len(buckets)} 个（合并前待测变体 {len(all_variants)} 个）")
     print(f"AUTO：入选 {len(auto_names_ordered)} 个（上限 {AUTO_MAX_NODES}，双探测达标候选 {eligible_count} 个，按延迟升序）")
     print(f"出站实测：已验证 {len(verified_entries) - unverified} 个（带IP类型 {typed} 个），"
-          f"未验证 {unverified} 个，修正国家分组 {renamed} 个，过滤延迟>{MAX_NODE_LATENCY}ms {filtered_slow} 个")
+          f"未验证 {unverified} 个，修正国家分组 {renamed} 个，过滤延迟>{MAX_NODE_LATENCY}ms {filtered_slow} 个，"
+          f"过滤美国白名单外 {filtered_us} 个")
     print(f"耗时统计：抓取 {fetch_sec:.1f}s，总计 {time.time() - t_start:.1f}s")
     return 0
 

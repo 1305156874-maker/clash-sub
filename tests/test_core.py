@@ -248,7 +248,8 @@ class EndToEndMainTests(unittest.TestCase):
              mock.patch.object(update, "probe_exits", return_value=probe_results), \
              mock.patch.object(update, "classify_exit_ips", return_value={}), \
              mock.patch.object(update, "write_config", side_effect=fake_write), \
-             mock.patch.object(update, "AUTO_MAX_NODES", 3):
+             mock.patch.object(update, "AUTO_MAX_NODES", 3), \
+             mock.patch.object(update, "load_us_whitelist", return_value=None):
             rc = update.main()
         self.assertEqual(rc, 0)
         self.assertEqual([c["path"] for c in captured], ["clash.yaml", "clash-lite.yaml"])
